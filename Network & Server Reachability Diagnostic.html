@@ -1,0 +1,961 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Network & Server Reachability Diagnostic</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Inter & JetBrains Mono Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        slate: {
+                            950: '#020617',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Glassmorphic Card Utility & Subtle Animations */
+        body {
+            background-color: #020617;
+            background-image: 
+                radial-gradient(at 0% 0%, rgba(16, 185, 129, 0.08) 0px, transparent 50%),
+                radial-gradient(at 100% 0%, rgba(56, 189, 248, 0.08) 0px, transparent 50%);
+            min-height: 100vh;
+        }
+        .glass-card {
+            background: rgba(15, 23, 42, 0.65);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(148, 163, 184, 0.12);
+        }
+        .pulse-dot {
+            animation: pulse-ring 1.5s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+        }
+        @keyframes pulse-ring {
+            0% { transform: scale(0.95); opacity: 0.8; }
+            50% { transform: scale(1.15); opacity: 1; }
+            100% { transform: scale(0.95); opacity: 0.8; }
+        }
+        .progress-bar-animated {
+            background-size: 200% 100%;
+            animation: shimmer 2s linear infinite;
+        }
+        @keyframes shimmer {
+            0% { background-position: 200% 0; }
+            100% { background-position: -200% 0; }
+        }
+    </style>
+</head>
+<body class="text-slate-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-200 pb-16">
+
+    <!-- Toast Notification Banner (No alert/confirm used) -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+        <div class="glass-card px-4 py-3 rounded-xl border border-emerald-500/30 shadow-2xl flex items-center gap-3 text-sm font-medium text-emerald-300">
+            <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
+            </svg>
+            <span id="toastMessage">Copied to clipboard!</span>
+        </div>
+    </div>
+
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-10">
+
+        <!-- Header Section -->
+        <header class="glass-card rounded-2xl p-6 sm:p-8 mb-6 shadow-xl relative overflow-hidden">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-6">
+                <div>
+                    <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-mono mb-3">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400 pulse-dot"></span>
+                        <span>CLIENT DIAGNOSTIC UTILITY</span>
+                    </div>
+                    <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+                        Network & Server Reachability Diagnostic
+                    </h1>
+                    <p class="mt-2 text-sm sm:text-base text-slate-400 max-w-2xl">
+                        Instantly check whether connection issues are caused by your <span class="text-slate-200 font-medium">ISP</span>, <span class="text-slate-200 font-medium">DNS</span>, <span class="text-slate-200 font-medium">App/Config</span>, or <span class="text-slate-200 font-medium">System Clock</span> settings.
+                    </p>
+                </div>
+                <div class="flex flex-wrap sm:flex-nowrap items-center gap-3 flex-shrink-0">
+                    <button id="runBtn" onclick="runFullDiagnostic()" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:bg-emerald-600 text-slate-950 font-semibold text-sm transition-all shadow-lg shadow-emerald-500/20 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+                        <svg id="runIcon" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path>
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                        </svg>
+                        <span id="runBtnText">Run Full Diagnostic</span>
+                    </button>
+                    <button id="copyBtn" onclick="copyReport()" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/80 text-slate-200 font-medium text-sm transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed" disabled>
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"></path>
+                        </svg>
+                        <span>Copy Report</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Overall Progress Bar -->
+            <div class="mt-6">
+                <div class="flex items-center justify-between text-xs font-mono text-slate-400 mb-1.5">
+                    <span id="statusSummaryText">Ready to run diagnostic checks</span>
+                    <span id="progressPercent">0%</span>
+                </div>
+                <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                    <div id="progressBar" class="h-full bg-gradient-to-r from-emerald-500 via-sky-400 to-emerald-500 progress-bar-animated transition-all duration-300" style="width: 0%"></div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Automated Root-Cause Diagnosis Box -->
+        <section id="verdictSection" class="glass-card rounded-2xl p-5 sm:p-6 mb-6 border-l-4 border-l-slate-600 transition-all duration-300">
+            <div class="flex items-start gap-4">
+                <div id="verdictIconBox" class="p-2.5 rounded-xl bg-slate-800/80 text-slate-400 flex-shrink-0">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                    </svg>
+                </div>
+                <div class="flex-1 min-w-0">
+                    <div class="flex flex-wrap items-center gap-2 mb-1">
+                        <h2 class="text-sm font-mono uppercase tracking-wider text-slate-400">Automated Root-Cause Diagnosis</h2>
+                        <span id="verdictBadge" class="px-2 py-0.5 rounded text-xs font-mono font-semibold bg-slate-800 text-slate-400">WAITING</span>
+                    </div>
+                    <p id="verdictTitle" class="text-lg font-semibold text-white">Click "Run Full Diagnostic" to analyze your connection</p>
+                    <p id="verdictDesc" class="text-sm text-slate-400 mt-1">All tests run directly in your browser. No personal passwords or traffic contents are accessed.</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Diagnostic Grid (Top Row: Clock, Internet Baseline, Client Info) -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+
+            <!-- Module 1: System Clock Check -->
+            <div class="glass-card rounded-2xl p-5 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between mb-3">
+                        <div class="flex items-center gap-2">
+                            <svg class="w-5 h-5 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                            </svg>
+                            <h3 class="font-semibold text-white">System Clock</h3>
+                        </div>
+                        <span id="clockBadge" class="px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold bg-slate-800 text-slate-400 border border-slate-700">IDLE</span>
+                    </div>
+                    <div class="space-y-2 text-xs font-mono mt-4">
+                        <div class="flex justify-between py-1.5 border-b border-slate-800/80">
+                            <span class="text-slate-400">Clock Drift</span>
+                            <span id="clockDriftVal" class="text-slate-200 font-semibold">—</span>
+                        </div>
+                        <div class="flex justify-between py-1.5 border-b border-slate-800/80">
+                            <span class="text-slate-400">Device UTC</span>
+                            <span id="clockDeviceVal" class="text-slate-300">—</span>
+                        </div>
+                        <div class="flex justify-between py-1.5">
+                            <span class="text-slate-400">Source</span>
+                            <span id="clockSourceVal" class="text-slate-400">—</span>
+                        </div>
+                    </div>
+                </div>
+                <p id="clockNote" class="text-xs text-slate-400 mt-4 leading-relaxed">
+                    TLS, V2Ray, Reality & VMess auth fail if device clock drifts &gt; 60s.
+                </p>
+            </div>
+
+            <!-- Module 2: Internet & ISP Baseline -->
+            <div class="glass-card rounded-2xl p-5 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between mb-3">
+                        <div class="flex items-center gap-2">
+                            <svg class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9"></path>
+                            </svg>
+                            <h3 class="font-semibold text-white">ISP / Baseline</h3>
+                        </div>
+                        <span id="baselineBadge" class="px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold bg-slate-800 text-slate-400 border border-slate-700">IDLE</span>
+                    </div>
+                    <div id="baselineList" class="space-y-2 text-xs font-mono mt-4">
+                        <div class="flex justify-between items-center py-1.5 border-b border-slate-800/80">
+                            <span class="text-slate-400">Cloudflare (1.1.1.1)</span>
+                            <span class="text-slate-500">—</span>
+                        </div>
+                        <div class="flex justify-between items-center py-1.5 border-b border-slate-800/80">
+                            <span class="text-slate-400">Google Global</span>
+                            <span class="text-slate-500">—</span>
+                        </div>
+                        <div class="flex justify-between items-center py-1.5">
+                            <span class="text-slate-400">Domestic Check</span>
+                            <span class="text-slate-500">—</span>
+                        </div>
+                    </div>
+                </div>
+                <p class="text-xs text-slate-400 mt-4 leading-relaxed">
+                    Tests general international access, captive portals, or heavy throttling.
+                </p>
+            </div>
+
+            <!-- Module 3: Client & Network Info -->
+            <div class="glass-card rounded-2xl p-5 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between mb-3">
+                        <div class="flex items-center gap-2">
+                            <svg class="w-5 h-5 text-violet-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path>
+                            </svg>
+                            <h3 class="font-semibold text-white">Client / Network</h3>
+                        </div>
+                        <span id="clientBadge" class="px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold bg-slate-800 text-slate-400 border border-slate-700">IDLE</span>
+                    </div>
+                    <div class="space-y-2 text-xs font-mono mt-4">
+                        <div class="flex justify-between py-1.5 border-b border-slate-800/80 gap-2">
+                            <span class="text-slate-400 flex-shrink-0">Public IP</span>
+                            <span id="clientIpVal" class="text-slate-200 truncate">—</span>
+                        </div>
+                        <div class="flex justify-between py-1.5 border-b border-slate-800/80 gap-2">
+                            <span class="text-slate-400 flex-shrink-0">Location / ISP</span>
+                            <span id="clientLocVal" class="text-slate-300 truncate">—</span>
+                        </div>
+                        <div class="flex justify-between py-1.5 border-b border-slate-800/80 gap-2">
+                            <span class="text-slate-400 flex-shrink-0">Connection</span>
+                            <span id="clientConnVal" class="text-slate-300 truncate">—</span>
+                        </div>
+                        <div class="flex justify-between py-1.5 gap-2">
+                            <span class="text-slate-400 flex-shrink-0">Platform</span>
+                            <span id="clientOsVal" class="text-slate-400 truncate">—</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Module 4: DNS Resolution Check (DoH) -->
+        <section class="glass-card rounded-2xl p-5 sm:p-6 mb-6">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <div class="flex items-center gap-2.5">
+                    <svg class="w-5 h-5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+                    </svg>
+                    <div>
+                        <h3 class="font-semibold text-white">DNS Resolution Check (DoH)</h3>
+                        <p class="text-xs text-slate-400">Verifies server hostnames via Cloudflare & Google DNS-over-HTTPS against expected IPs.</p>
+                    </div>
+                </div>
+                <span id="dnsBadge" class="px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold bg-slate-800 text-slate-400 border border-slate-700">IDLE</span>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-xs sm:text-sm font-mono">
+                    <thead>
+                        <tr class="border-b border-slate-800 text-slate-400 text-xs">
+                            <th class="py-2.5 pr-4 font-medium">Node / Hostname</th>
+                            <th class="py-2.5 px-3 font-medium">Expected IP</th>
+                            <th class="py-2.5 px-3 font-medium">Cloudflare DoH</th>
+                            <th class="py-2.5 px-3 font-medium">Google DoH</th>
+                            <th class="py-2.5 pl-3 font-medium text-right">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="dnsTableBody" class="divide-y divide-slate-800/60">
+                        <!-- Populated dynamically via JS -->
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- Module 5: Server Reachability & Latency Check (VPS Nodes) -->
+        <section class="glass-card rounded-2xl p-5 sm:p-6 mb-6">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <div class="flex items-center gap-2.5">
+                    <svg class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2m-2-4h.01M17 16h.01"></path>
+                    </svg>
+                    <div>
+                        <h3 class="font-semibold text-white">Server Reachability & Latency (VPS Nodes)</h3>
+                        <p class="text-xs text-slate-400">Compares HTTP reachability and RTT for both Domain and raw IP.</p>
+                    </div>
+                </div>
+                <span id="serversBadge" class="px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold bg-slate-800 text-slate-400 border border-slate-700">IDLE</span>
+            </div>
+
+            <div id="serversGrid" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <!-- Populated dynamically via JS -->
+            </div>
+
+            <!-- Browser Limitation Disclaimer -->
+            <div class="mt-4 p-3 rounded-xl bg-slate-900/70 border border-slate-800 text-xs text-slate-400 flex items-start gap-2.5">
+                <svg class="w-4 h-4 text-sky-400 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                </svg>
+                <p>
+                    <strong class="text-slate-300">Note:</strong> Browser-based HTTP checks use <code class="font-mono text-slate-300">no-cors</code> fetch timing to verify server reachability & approximate latency even when CORS blocks reading the response body. Non-HTTP proxy ports (e.g., custom TCP/UDP/gRPC ports) cannot be directly probed from a static web page without a backend health endpoint.
+                </p>
+            </div>
+        </section>
+
+        <!-- Footer -->
+        <footer class="text-center text-xs text-slate-500 font-mono">
+            <p>Static Diagnostic Utility • Ready for GitHub Pages & Self-Hosted VPS</p>
+        </footer>
+
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * SERVER CONFIGURATION (Edit here for updates or future VPS backend endpoints)
+         * ============================================================================
+         */
+        const SERVERS = [
+            {
+                id: 'ir-tunnel',
+                name: 'IR Tunnel',
+                role: 'Domestic Relay',
+                domain: 'x.nl01.naproxen.bytheds.com',
+                ip: '91.220.113.202',
+                // Future VPS upgrade: optional CORS-enabled health endpoint URL
+                healthEndpoint: null
+            },
+            {
+                id: 'nl01',
+                name: 'nl01',
+                role: 'Netherlands Node',
+                domain: 'nl01.naproxen.bytheds.com',
+                ip: '45.252.181.25',
+                healthEndpoint: null
+            },
+            {
+                id: 'de01',
+                name: 'de01',
+                role: 'Germany Node',
+                domain: 'de01.naproxen.bytheds.com',
+                ip: '92.119.90.174',
+                healthEndpoint: null
+            }
+        ];
+
+        const BASELINE_ENDPOINTS = [
+            { id: 'cf', name: 'Cloudflare (1.1.1.1)', url: 'https://1.1.1.1/cdn-cgi/trace', type: 'global' },
+            { id: 'google', name: 'Google Global', url: 'https://www.google.com/generate_204', type: 'global' },
+            { id: 'domestic', name: 'Domestic Check (Aparat)', url: 'https://www.aparat.com/favicon.ico', type: 'domestic' }
+        ];
+
+        // Global state for the latest diagnostic run (used for Copy Report)
+        let lastResults = null;
+        let isRunning = false;
+
+        /**
+         * Helper: Fetch with AbortController timeout
+         */
+        async function fetchWithTimeout(url, options = {}, timeoutMs = 4500) {
+            const controller = new AbortController();
+            const id = setTimeout(() => controller.abort(), timeoutMs);
+            const start = performance.now();
+            try {
+                const response = await fetch(url, {
+                    ...options,
+                    signal: controller.signal,
+                    cache: 'no-store'
+                });
+                const rtt = Math.round(performance.now() - start);
+                clearTimeout(id);
+                return { ok: true, response, rtt, error: null };
+            } catch (err) {
+                const rtt = Math.round(performance.now() - start);
+                clearTimeout(id);
+                return { ok: false, response: null, rtt, error: err.name === 'AbortError' ? 'Timeout' : 'Failed' };
+            }
+        }
+
+        /**
+         * Helper: Apply badge style (PASS / WARN / FAIL / RUN / IDLE)
+         */
+        function setBadge(el, state, text) {
+            const styles = {
+                PASS: 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30',
+                WARN: 'bg-amber-500/15 text-amber-400 border border-amber-500/30',
+                FAIL: 'bg-rose-500/15 text-rose-400 border border-rose-500/30',
+                RUN:  'bg-sky-500/15 text-sky-400 border border-sky-500/30 animate-pulse',
+                IDLE: 'bg-slate-800 text-slate-400 border border-slate-700'
+            };
+            el.className = `px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold ${styles[state] || styles.IDLE}`;
+            el.textContent = text || state;
+        }
+
+        /**
+         * Helper: Toast notification (never uses alert())
+         */
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastMessage').textContent = message;
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3000);
+        }
+
+        /**
+         * Helper: Progress bar updater
+         */
+        function updateProgress(percent, text) {
+            document.getElementById('progressBar').style.width = `${percent}%`;
+            document.getElementById('progressPercent').textContent = `${percent}%`;
+            if (text) document.getElementById('statusSummaryText').textContent = text;
+        }
+
+        /**
+         * Initialize empty tables/cards for SERVERS on load
+         */
+        function renderInitialUI() {
+            const dnsBody = document.getElementById('dnsTableBody');
+            dnsBody.innerHTML = SERVERS.map(s => `
+                <tr id="dns-row-${s.id}">
+                    <td class="py-3 pr-4">
+                        <div class="font-semibold text-white">${s.name}</div>
+                        <div class="text-xs text-slate-400">${s.domain}</div>
+                    </td>
+                    <td class="py-3 px-3 text-slate-300">${s.ip}</td>
+                    <td id="dns-cf-${s.id}" class="py-3 px-3 text-slate-500">—</td>
+                    <td id="dns-gg-${s.id}" class="py-3 px-3 text-slate-500">—</td>
+                    <td class="py-3 pl-3 text-right">
+                        <span id="dns-badge-${s.id}" class="px-2 py-0.5 rounded text-xs font-mono bg-slate-800 text-slate-500">IDLE</span>
+                    </td>
+                </tr>
+            `).join('');
+
+            const serversGrid = document.getElementById('serversGrid');
+            serversGrid.innerHTML = SERVERS.map(s => `
+                <div class="rounded-xl bg-slate-900/60 border border-slate-800/80 p-4 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-start justify-between gap-2 mb-3">
+                            <div>
+                                <div class="font-semibold text-white text-sm">${s.name}</div>
+                                <div class="text-xs text-slate-400">${s.role}</div>
+                            </div>
+                            <span id="srv-badge-${s.id}" class="px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-slate-800 text-slate-400">IDLE</span>
+                        </div>
+                        <div class="space-y-2 text-xs font-mono">
+                            <div class="flex items-center justify-between py-1.5 border-b border-slate-800/70">
+                                <span class="text-slate-400">Domain</span>
+                                <span id="srv-dom-${s.id}" class="text-slate-500">—</span>
+                            </div>
+                            <div class="flex items-center justify-between py-1.5">
+                                <span class="text-slate-400">Raw IP</span>
+                                <span id="srv-ip-${s.id}" class="text-slate-500">—</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mt-3 pt-2 border-t border-slate-800/60 text-[11px] font-mono text-slate-500 truncate" title="${s.domain} / ${s.ip}">
+                        ${s.ip}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        /**
+         * Module 1: System Clock Check
+         */
+        async function checkSystemClock() {
+            const badge = document.getElementById('clockBadge');
+            setBadge(badge, 'RUN', 'CHECKING');
+
+            const localNow = Date.now();
+            document.getElementById('clockDeviceVal').textContent = new Date(localNow).toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
+
+            let serverTimeMs = null;
+            let source = 'Unavailable';
+
+            // Try timeapi.io (CORS-friendly JSON)
+            const t1 = await fetchWithTimeout('https://timeapi.io/api/Time/current/zone?timeZone=UTC', {}, 4000);
+            if (t1.ok && t1.response.ok) {
+                try {
+                    const data = await t1.response.json();
+                    if (data && data.dateTime) {
+                        serverTimeMs = new Date(data.dateTime + 'Z').getTime();
+                        source = 'timeapi.io';
+                    }
+                } catch (_) {}
+            }
+
+            // Fallback 1: worldtimeapi.org
+            if (!serverTimeMs) {
+                const t2 = await fetchWithTimeout('https://worldtimeapi.org/api/timezone/Etc/UTC', {}, 4000);
+                if (t2.ok && t2.response.ok) {
+                    try {
+                        const data = await t2.response.json();
+                        if (data && data.unixtime) {
+                            serverTimeMs = data.unixtime * 1000;
+                            source = 'worldtimeapi.org';
+                        }
+                    } catch (_) {}
+                }
+            }
+
+            // Fallback 2: Cloudflare trace (returns ts=unix_timestamp)
+            if (!serverTimeMs) {
+                const t3 = await fetchWithTimeout('https://www.cloudflare.com/cdn-cgi/trace', {}, 4000);
+                if (t3.ok && t3.response.ok) {
+                    try {
+                        const text = await t3.response.text();
+                        const match = text.match(/ts=([\d.]+)/);
+                        if (match) {
+                            serverTimeMs = parseFloat(match[1]) * 1000;
+                            source = 'Cloudflare Trace';
+                        }
+                    } catch (_) {}
+                }
+            }
+
+            document.getElementById('clockSourceVal').textContent = source;
+
+            if (!serverTimeMs || isNaN(serverTimeMs)) {
+                document.getElementById('clockDriftVal').textContent = 'Check Failed';
+                setBadge(badge, 'WARN', 'UNKNOWN');
+                return { status: 'WARN', driftSec: null, source };
+            }
+
+            const driftSec = Math.round((localNow - serverTimeMs) / 1000);
+            const absDrift = Math.abs(driftSec);
+            const sign = driftSec > 0 ? '+' : '';
+            document.getElementById('clockDriftVal').textContent = `${sign}${driftSec}s`;
+
+            let status = 'PASS';
+            if (absDrift > 60) {
+                status = 'FAIL';
+                setBadge(badge, 'FAIL', 'FAIL (>60s)');
+                document.getElementById('clockDriftVal').className = 'text-rose-400 font-semibold';
+            } else if (absDrift > 30) {
+                status = 'WARN';
+                setBadge(badge, 'WARN', 'WARN (>30s)');
+                document.getElementById('clockDriftVal').className = 'text-amber-400 font-semibold';
+            } else {
+                status = 'PASS';
+                setBadge(badge, 'PASS', 'SYNCED');
+                document.getElementById('clockDriftVal').className = 'text-emerald-400 font-semibold';
+            }
+
+            return { status, driftSec, source };
+        }
+
+        /**
+         * Module 2: Internet & ISP Baseline Check
+         */
+        async function checkBaseline() {
+            const badge = document.getElementById('baselineBadge');
+            setBadge(badge, 'RUN', 'TESTING');
+
+            const results = await Promise.all(BASELINE_ENDPOINTS.map(async (ep) => {
+                const res = await fetchWithTimeout(ep.url, { mode: 'no-cors' }, 4500);
+                return { ...ep, ...res };
+            }));
+
+            const listEl = document.getElementById('baselineList');
+            listEl.innerHTML = results.map((r, i) => {
+                const border = i < results.length - 1 ? 'border-b border-slate-800/80' : '';
+                const valHtml = r.ok
+                    ? `<span class="text-emerald-400 font-semibold">${r.rtt} ms</span>`
+                    : `<span class="text-rose-400 font-semibold">${r.error}</span>`;
+                return `
+                    <div class="flex justify-between items-center py-1.5 ${border}">
+                        <span class="text-slate-400">${r.name}</span>
+                        ${valHtml}
+                    </div>
+                `;
+            }).join('');
+
+            const globalOk = results.filter(r => r.type === 'global' && r.ok).length;
+            const globalTotal = results.filter(r => r.type === 'global').length;
+
+            let status = 'PASS';
+            if (globalOk === 0) {
+                status = 'FAIL';
+                setBadge(badge, 'FAIL', 'OFFLINE');
+            } else if (globalOk < globalTotal) {
+                status = 'WARN';
+                setBadge(badge, 'WARN', 'PARTIAL');
+            } else {
+                status = 'PASS';
+                setBadge(badge, 'PASS', 'ONLINE');
+            }
+
+            return { status, endpoints: results, globalOk, globalTotal };
+        }
+
+        /**
+         * Module 3: Client & Network Info
+         */
+        async function checkClientInfo() {
+            const badge = document.getElementById('clientBadge');
+            setBadge(badge, 'RUN', 'FETCHING');
+
+            let ip = 'Unknown';
+            let loc = 'Unknown';
+
+            // Primary: Cloudflare Trace
+            const cf = await fetchWithTimeout('https://www.cloudflare.com/cdn-cgi/trace', {}, 4000);
+            if (cf.ok && cf.response.ok) {
+                try {
+                    const txt = await cf.response.text();
+                    const ipMatch = txt.match(/ip=([^\n]+)/);
+                    const locMatch = txt.match(/loc=([^\n]+)/);
+                    if (ipMatch) ip = ipMatch[1].trim();
+                    if (locMatch) loc = locMatch[1].trim();
+                } catch (_) {}
+            }
+
+            // Fallback: ipapi.co
+            if (ip === 'Unknown') {
+                const ipapi = await fetchWithTimeout('https://ipapi.co/json/', {}, 4000);
+                if (ipapi.ok && ipapi.response.ok) {
+                    try {
+                        const data = await ipapi.response.json();
+                        ip = data.ip || 'Unknown';
+                        loc = [data.country_code, data.org].filter(Boolean).join(' • ') || 'Unknown';
+                    } catch (_) {}
+                }
+            }
+
+            const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+            const connType = conn ? `${conn.effectiveType || 'unknown'}${conn.rtt ? ` (~${conn.rtt}ms)` : ''}` : 'N/A';
+
+            const ua = navigator.userAgent;
+            let os = 'Unknown OS';
+            if (/Windows/i.test(ua)) os = 'Windows';
+            else if (/Android/i.test(ua)) os = 'Android';
+            else if (/iPhone|iPad|iPod/i.test(ua)) os = 'iOS';
+            else if (/Mac/i.test(ua)) os = 'macOS';
+            else if (/Linux/i.test(ua)) os = 'Linux';
+
+            document.getElementById('clientIpVal').textContent = ip;
+            document.getElementById('clientLocVal').textContent = loc;
+            document.getElementById('clientConnVal').textContent = connType;
+            document.getElementById('clientOsVal').textContent = os;
+
+            setBadge(badge, ip !== 'Unknown' ? 'PASS' : 'WARN', ip !== 'Unknown' ? 'READY' : 'LIMITED');
+
+            return { ip, loc, connType, os, userAgent: ua };
+        }
+
+        /**
+         * Helper: Query DoH endpoint for A record
+         */
+        async function queryDoH(provider, domain) {
+            const url = provider === 'cf'
+                ? `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(domain)}&type=A`
+                : `https://dns.google/resolve?name=${encodeURIComponent(domain)}&type=A`;
+
+            const res = await fetchWithTimeout(url, {
+                headers: { 'Accept': 'application/dns-json' }
+            }, 4500);
+
+            if (!res.ok || !res.response.ok) return { ok: false, ips: [], error: res.error || 'Error' };
+
+            try {
+                const json = await res.response.json();
+                const ips = (json.Answer || []).filter(a => a.type === 1).map(a => a.data);
+                return { ok: ips.length > 0, ips, error: ips.length === 0 ? 'No A record' : null };
+            } catch (_) {
+                return { ok: false, ips: [], error: 'Parse err' };
+            }
+        }
+
+        /**
+         * Module 4: DNS Resolution Check (DoH)
+         */
+        async function checkDNS() {
+            const badge = document.getElementById('dnsBadge');
+            setBadge(badge, 'RUN', 'RESOLVING');
+
+            const dnsResults = [];
+            let anyMismatch = false;
+            let anyFail = false;
+
+            await Promise.all(SERVERS.map(async (srv) => {
+                const [cf, gg] = await Promise.all([
+                    queryDoH('cf', srv.domain),
+                    queryDoH('gg', srv.domain)
+                ]);
+
+                const cfEl = document.getElementById(`dns-cf-${srv.id}`);
+                const ggEl = document.getElementById(`dns-gg-${srv.id}`);
+                const rowBadge = document.getElementById(`dns-badge-${srv.id}`);
+
+                const cfMatch = cf.ok && cf.ips.includes(srv.ip);
+                const ggMatch = gg.ok && gg.ips.includes(srv.ip);
+
+                cfEl.innerHTML = cf.ok
+                    ? `<span class="${cfMatch ? 'text-emerald-400' : 'text-amber-400'}">${cf.ips.join(', ')}</span>`
+                    : `<span class="text-rose-400">${cf.error}</span>`;
+
+                ggEl.innerHTML = gg.ok
+                    ? `<span class="${ggMatch ? 'text-emerald-400' : 'text-amber-400'}">${gg.ips.join(', ')}</span>`
+                    : `<span class="text-rose-400">${gg.error}</span>`;
+
+                let rowStatus = 'PASS';
+                if (cfMatch || ggMatch) {
+                    rowStatus = (cfMatch && ggMatch) ? 'PASS' : 'WARN';
+                    if (rowStatus === 'WARN') anyMismatch = true;
+                    setBadge(rowBadge, rowStatus, rowStatus === 'PASS' ? 'MATCH' : 'PARTIAL');
+                } else if (!cf.ok && !gg.ok) {
+                    rowStatus = 'FAIL';
+                    anyFail = true;
+                    setBadge(rowBadge, 'FAIL', 'FAILED');
+                } else {
+                    rowStatus = 'WARN';
+                    anyMismatch = true;
+                    setBadge(rowBadge, 'WARN', 'MISMATCH');
+                }
+
+                dnsResults.push({ ...srv, cf, gg, cfMatch, ggMatch, status: rowStatus });
+            }));
+
+            let status = 'PASS';
+            if (anyFail) {
+                status = 'FAIL';
+                setBadge(badge, 'FAIL', 'ISSUES');
+            } else if (anyMismatch) {
+                status = 'WARN';
+                setBadge(badge, 'WARN', 'MISMATCH');
+            } else {
+                status = 'PASS';
+                setBadge(badge, 'PASS', 'MATCHED');
+            }
+
+            return { status, records: dnsResults };
+        }
+
+        /**
+         * Module 5: Server Reachability & Latency Check
+         */
+        async function checkServers() {
+            const badge = document.getElementById('serversBadge');
+            setBadge(badge, 'RUN', 'PROBING');
+
+            const serverResults = await Promise.all(SERVERS.map(async (srv) => {
+                // Probe both domain and raw IP via HTTPS no-cors fetch (HTTP fallback if needed isn't allowed on HTTPS pages due to mixed content)
+                const domUrl = srv.healthEndpoint || `https://${srv.domain}/`;
+                const ipUrl = `https://${srv.ip}/`;
+
+                const [domRes, ipRes] = await Promise.all([
+                    fetchWithTimeout(domUrl, { mode: 'no-cors' }, 4500),
+                    fetchWithTimeout(ipUrl, { mode: 'no-cors' }, 4500)
+                ]);
+
+                const domEl = document.getElementById(`srv-dom-${srv.id}`);
+                const ipEl = document.getElementById(`srv-ip-${srv.id}`);
+                const srvBadge = document.getElementById(`srv-badge-${srv.id}`);
+
+                domEl.innerHTML = domRes.ok
+                    ? `<span class="text-emerald-400 font-semibold">OK (${domRes.rtt} ms)</span>`
+                    : `<span class="text-rose-400 font-semibold">${domRes.error}</span>`;
+
+                ipEl.innerHTML = ipRes.ok
+                    ? `<span class="text-emerald-400 font-semibold">OK (${ipRes.rtt} ms)</span>`
+                    : `<span class="text-rose-400 font-semibold">${ipRes.error}</span>`;
+
+                let status = 'FAIL';
+                if (domRes.ok && ipRes.ok) {
+                    status = 'PASS';
+                    setBadge(srvBadge, 'PASS', 'REACHABLE');
+                } else if (domRes.ok || ipRes.ok) {
+                    status = 'WARN';
+                    setBadge(srvBadge, 'WARN', domRes.ok ? 'DOM ONLY' : 'IP ONLY');
+                } else {
+                    status = 'FAIL';
+                    setBadge(srvBadge, 'FAIL', 'UNREACHABLE');
+                }
+
+                return { ...srv, domRes, ipRes, status };
+            }));
+
+            const reachableCount = serverResults.filter(s => s.domRes.ok || s.ipRes.ok).length;
+            let status = 'PASS';
+            if (reachableCount === 0) {
+                status = 'FAIL';
+                setBadge(badge, 'FAIL', 'ALL DOWN');
+            } else if (reachableCount < serverResults.length) {
+                status = 'WARN';
+                setBadge(badge, 'WARN', `${reachableCount}/${serverResults.length} OK`);
+            } else {
+                status = 'PASS';
+                setBadge(badge, 'PASS', 'ALL OK');
+            }
+
+            return { status, nodes: serverResults };
+        }
+
+        /**
+         * Automated Root-Cause Diagnosis Engine
+         */
+        function computeVerdict(clock, baseline, dns, servers) {
+            const section = document.getElementById('verdictSection');
+            const badge = document.getElementById('verdictBadge');
+            const title = document.getElementById('verdictTitle');
+            const desc = document.getElementById('verdictDesc');
+            const iconBox = document.getElementById('verdictIconBox');
+
+            const ir = servers.nodes.find(n => n.id === 'ir-tunnel');
+            const nl = servers.nodes.find(n => n.id === 'nl01');
+            const de = servers.nodes.find(n => n.id === 'de01');
+
+            const irOk = ir && (ir.domRes.ok || ir.ipRes.ok);
+            const nlOk = nl && (nl.domRes.ok || nl.ipRes.ok);
+            const deOk = de && (de.domRes.ok || de.ipRes.ok);
+
+            const anyDnsFailWithIpOk = servers.nodes.some(n => !n.domRes.ok && n.ipRes.ok) || dns.status === 'FAIL';
+
+            let level = 'PASS';
+            let verdictTitle = '';
+            let verdictDesc = '';
+
+            if (clock.status === 'FAIL' || clock.status === 'WARN' && clock.driftSec !== null && Math.abs(clock.driftSec) > 30) {
+                level = clock.status === 'FAIL' ? 'FAIL' : 'WARN';
+                verdictTitle = 'System Clock Issue: Enable automatic date & time.';
+                verdictDesc = `Your device clock is off by ${clock.driftSec} seconds. TLS handshakes and V2Ray/Reality/VMess authentication will fail until time is synced.`;
+            } else if (baseline.status === 'FAIL') {
+                level = 'FAIL';
+                verdictTitle = 'ISP / Local Internet Issue: No stable international connection.';
+                verdictDesc = 'Global baseline endpoints (Cloudflare & Google) could not be reached. Check your Wi-Fi/mobile data, captive portal, or ISP outage.';
+            } else if (anyDnsFailWithIpOk) {
+                level = 'WARN';
+                verdictTitle = 'DNS Issue: Switch DNS (e.g., DoH / 1.1.1.1 / 8.8.8.8).';
+                verdictDesc = 'Server hostname resolution failed or mismatched while raw IP access looks responsive. DNS poisoning or stale cache may be affecting your connection.';
+            } else if (irOk && !nlOk && !deOk) {
+                level = 'WARN';
+                verdictTitle = 'Normal for filtered networks: Use IR Tunnel config.';
+                verdictDesc = 'Your IR Tunnel node is reachable, while direct NL/DE nodes appear blocked by your ISP. Connect using your IR Tunnel configuration.';
+            } else if (!irOk && !nlOk && !deOk) {
+                level = 'FAIL';
+                verdictTitle = 'ISP may be blocking the server IPs or node is down.';
+                verdictDesc = 'None of the configured VPS nodes responded from your browser. Share the copied diagnostic report with support to investigate.';
+            } else {
+                level = 'PASS';
+                verdictTitle = 'Network & servers look reachable; issue is likely in the client app, config, or blocked proxy port.';
+                verdictDesc = 'Your clock, baseline internet, DNS, and VPS nodes responded normally. Try updating your subscription link, switching transport/port, or restarting your client app.';
+            }
+
+            const borderColors = { PASS: 'border-l-emerald-500', WARN: 'border-l-amber-500', FAIL: 'border-l-rose-500' };
+            const iconColors = {
+                PASS: 'bg-emerald-500/15 text-emerald-400',
+                WARN: 'bg-amber-500/15 text-amber-400',
+                FAIL: 'bg-rose-500/15 text-rose-400'
+            };
+
+            section.className = `glass-card rounded-2xl p-5 sm:p-6 mb-6 border-l-4 ${borderColors[level]} transition-all duration-300`;
+            iconBox.className = `p-2.5 rounded-xl flex-shrink-0 ${iconColors[level]}`;
+            setBadge(badge, level, level);
+            title.textContent = verdictTitle;
+            desc.textContent = verdictDesc;
+
+            return { level, title: verdictTitle, desc: verdictDesc };
+        }
+
+        /**
+         * Main Orchestrator
+         */
+        async function runFullDiagnostic() {
+            if (isRunning) return;
+            isRunning = true;
+
+            const runBtn = document.getElementById('runBtn');
+            const copyBtn = document.getElementById('copyBtn');
+            const runBtnText = document.getElementById('runBtnText');
+
+            runBtn.disabled = true;
+            copyBtn.disabled = true;
+            runBtnText.textContent = 'Running...';
+
+            updateProgress(10, 'Checking system clock & client info...');
+            const [clock, client] = await Promise.all([checkSystemClock(), checkClientInfo()]);
+
+            updateProgress(35, 'Testing ISP / global baseline endpoints...');
+            const baseline = await checkBaseline();
+
+            updateProgress(60, 'Resolving server domains via DNS-over-HTTPS...');
+            const dns = await checkDNS();
+
+            updateProgress(85, 'Probing VPS nodes (Domain vs Raw IP)...');
+            const servers = await checkServers();
+
+            const verdict = computeVerdict(clock, baseline, dns, servers);
+
+            lastResults = {
+                timestamp: new Date().toISOString(),
+                clock,
+                client,
+                baseline,
+                dns,
+                servers,
+                verdict
+            };
+
+            updateProgress(100, 'Diagnostic complete');
+            runBtn.disabled = false;
+            copyBtn.disabled = false;
+            runBtnText.textContent = 'Re-run Diagnostic';
+            isRunning = false;
+        }
+
+        /**
+         * Copy plain-text diagnostic report to clipboard (using execCommand for iFrame compatibility)
+         */
+        function copyReport() {
+            if (!lastResults) return;
+
+            const r = lastResults;
+            const lines = [
+                '=== Network & Server Reachability Report ===',
+                `Time (UTC): ${r.timestamp}`,
+                `Verdict: [${r.verdict.level}] ${r.verdict.title}`,
+                '',
+                `[Client Info]`,
+                `IP: ${r.client.ip} | Loc: ${r.client.loc}`,
+                `OS: ${r.client.os} | Conn: ${r.client.connType}`,
+                '',
+                `[System Clock]`,
+                `Status: ${r.clock.status} | Drift: ${r.clock.driftSec !== null ? r.clock.driftSec + 's' : 'N/A'} (${r.clock.source})`,
+                '',
+                `[ISP / Baseline]`,
+                ...r.baseline.endpoints.map(e => `- ${e.name}: ${e.ok ? e.rtt + 'ms' : e.error}`),
+                '',
+                `[DNS Resolution (DoH)]`,
+                ...r.dns.records.map(d => `- ${d.domain} (exp: ${d.ip}): CF=${d.cf.ok ? d.cf.ips.join(',') : d.cf.error} | GG=${d.gg.ok ? d.gg.ips.join(',') : d.gg.error}`),
+                '',
+                `[VPS Reachability]`,
+                ...r.servers.nodes.map(n => `- ${n.name} (${n.ip}): Domain=${n.domRes.ok ? n.domRes.rtt + 'ms' : n.domRes.error} | IP=${n.ipRes.ok ? n.ipRes.rtt + 'ms' : n.ipRes.error}`),
+                '==========================================='
+            ];
+
+            const text = lines.join('\n');
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+
+            try {
+                document.execCommand('copy');
+                showToast('Diagnostic report copied to clipboard!');
+            } catch (err) {
+                showToast('Unable to copy report.');
+            }
+            document.body.removeChild(textarea);
+        }
+
+        // Initialize UI on page load
+        window.addEventListener('DOMContentLoaded', () => {
+            renderInitialUI();
+        });
+    </script>
+</body>
+</html>
